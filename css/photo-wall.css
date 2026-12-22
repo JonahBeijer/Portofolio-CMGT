@@ -1,5 +1,8 @@
 /* One continuous wall: close-up at the entrance, a complete 5 x 5 at the exit. */
 .photo-wall-stage { background:#ecebe3; }
+/* Match layout() before modules/images load, so fragment navigation has stable geometry. */
+.memory-page .memory-scroll { height:calc((100svh - 80px) * 4.3); }
+@media(max-width:767px) { .memory-page .memory-scroll { height:calc((100svh - 64px) * 4.3); } }
 .photo-wall { position:absolute; left:0; top:0; width:100%; height:100%; z-index:0; pointer-events:none; }
 .photo-wall-card { position:absolute; left:0; top:0; margin:0; overflow:hidden; background:#d5d4c9; will-change:transform; pointer-events:auto; }
 .photo-wall-card img { display:block; width:100%; height:100%; object-fit:cover; user-select:none; pointer-events:none; transition:filter .4s; }
@@ -48,12 +51,13 @@
 .photo-wall-canvas { position:absolute; inset:0; display:block; width:100%; height:100%; pointer-events:none; }
 
 /* Open a single print without making a touch gesture compete with page scrolling. */
-.photo-print-detail[hidden],.photo-print-open[hidden] { display:none; }
+.photo-print-detail[hidden],dialog.photo-print-detail:not([open]),.photo-print-open[hidden] { display:none!important; }
 @media(max-width:767px) {
  .photo-wall-stage.is-photo-table .photo-wall { cursor:pointer; }
  .photo-wall-stage .photo-table-nav button { min-height:44px; }
  .photo-print-open { position:absolute; z-index:6; bottom:78px; left:50%; transform:translateX(-50%); min-height:44px; padding:0 18px; border:1px solid #dbe2ef66; border-radius:24px; background:#112d4e; color:#f9f7f7; font:11px var(--heading-font); white-space:nowrap; }
- .photo-print-detail { position:absolute; inset:0; z-index:7; display:grid; grid-template-rows:minmax(0,1fr) 56px; padding:76px 7vw 32px; background:#112d4e; color:#f9f7f7; touch-action:pan-y; }
+ .memory-page dialog.photo-print-detail { position:fixed; inset:0; margin:0; border:0; width:100%; height:100dvh; max-width:none; max-height:none; box-sizing:border-box; z-index:7; display:grid; grid-template-rows:minmax(0,1fr) 56px; padding:76px 7vw 32px; background:#112d4e; color:#f9f7f7; touch-action:pan-y; }
+ .memory-page dialog.photo-print-detail::backdrop { background:#112d4e; }
  .photo-print-detail figure { min-height:0; margin:0; display:flex; flex-direction:column; justify-content:center; align-items:center; gap:18px; transform-origin:50% 60%; }
  .photo-print-detail img { display:block; max-width:100%; max-height:calc(100% - 42px); width:auto; height:auto; object-fit:contain; border:5px solid #f9f7f7; border-bottom-width:16px; box-sizing:border-box; box-shadow:0 12px 32px #0003; }
  .photo-print-detail figcaption { font:16px var(--heading-font); letter-spacing:-.03em; }

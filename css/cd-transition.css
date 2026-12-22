@@ -1,6 +1,10 @@
 /* Original case-opening choreography and solid printed disc. */
+@property --cd-turn { syntax:'<angle>'; inherits:true; initial-value:0deg; }
+@property --cd-lid-turn { syntax:'<angle>'; inherits:true; initial-value:0deg; }
 .cd-transition-layer { background:transparent; perspective:none; }
 .cd-transition-camera { position:absolute; perspective:1600px; overflow:visible; }
+.cd-transition-pose { position:absolute; left:0; top:0; transform-origin:0 0; transform-style:preserve-3d; }
+.cd-transition-pose>.cd-opening-case { inset:0; width:100%; height:100%; }
 .cd-transition-layer .cd-opening-case { transform-style:preserve-3d; }
 .cd-transition-layer .cd-opening-tray { padding:0; background:transparent; transform-style:preserve-3d; border:5px solid var(--light-blue); box-shadow:inset 0 0 0 2px #f9f7f733,5px 8px 20px #112d4e22; }
 .cd-transition-layer .cd-opening-tray:before { content:''; position:absolute; inset:0; background:var(--light-blue); transform:translateZ(-4px); pointer-events:none; }
@@ -17,7 +21,7 @@
 .cd-is-opening .cd-album:not(.is-selected) { opacity:.13; }
 .cd-collection .is-selected .cd-object>.cd-disc { transform:translateZ(-2px); }
 .cd-transition-layer .cd-opening-case:after { display:none; }
-.cd-transition-shadow { position:absolute; left:0; bottom:-35px; width:100%; height:14px; background:#112d4e44; border-radius:50%; filter:blur(10px); transform:rotateX(65deg); pointer-events:none; }
+.cd-transition-shadow { position:absolute; left:0; bottom:-35px; width:100%; height:14px; background:#112d4e44; border-radius:50%; filter:blur(10px); transform:rotateX(65deg); transform-origin:0 50%; pointer-events:none; }
 .cd-transition-caption { position:absolute; display:grid; place-items:center; font:10px/1.5 'Space Grotesk',sans-serif; color:var(--blue); text-align:center; letter-spacing:.03em; }
 .cd-is-opening .cd-help { visibility:hidden; }
 .cd-controls,.cd-catalogue,.cd-current-link,.cd-flip { transition:opacity .35s; }
@@ -29,8 +33,9 @@
 .cd-reader-preview iframe { display:block; width:100%; height:100%; border:0; background:var(--paper); }
 .cd-reader-wash { position:absolute; inset:0; pointer-events:none; }
 @media(prefers-reduced-motion:no-preference) {
- .cd-ready .cd-album { transition:transform 450ms var(--cd-reference-shelf,cubic-bezier(.4,0,.6,1)),opacity 450ms ease; }
- .cd-object { transition:transform 500ms var(--cd-reference-turn,cubic-bezier(.333333,0,.666667,1)); }
+ .cd-ready .cd-album { transition:transform 450ms var(--cd-reference-shelf,cubic-bezier(.4,0,.6,1)),opacity 450ms ease,--cd-turn 500ms var(--cd-reference-turn,cubic-bezier(.333333,0,.666667,1)); }
+ .cd-ready .cd-album.is-turning { transition-duration:450ms,450ms,0s; }
+ .cd-object { transition:none; }
  .is-turning .cd-object { transition:none; }
 }
 
@@ -60,3 +65,16 @@ body[data-page=projecten] .cd-collection { grid-template-rows:auto minmax(0,1fr)
 .cd-collection .is-selected.is-disc-peeking .cd-object>.cd-disc { transform:translateX(24%) translateZ(-2px) rotate(24deg); transition:transform 650ms cubic-bezier(.22,.75,.2,1); }
 .cd-collection .cd-object>.cd-disc,.cd-transition-layer .cd-opening-disc { background:repeating-radial-gradient(circle,transparent 0 3px,#ffffff26 3px 4px),var(--album-color); }
 @media(prefers-reduced-motion:reduce) { .cd-collection .cd-object>.cd-disc { transition:none; } }
+
+/* A floor projection stays on the shelf while the case turns above it. */
+.cd-album::after {
+ transform:translateX(calc(sin(var(--cd-turn)) * -12px)) rotateX(65deg) scaleX(max(.08,abs(cos(var(--cd-turn)))));
+}
+.cd-front::after,.cd-back::after {
+ content:''; position:absolute; inset:0; pointer-events:none;
+ --reflection-angle:calc(var(--cd-turn) + var(--cd-lid-turn));
+ background:linear-gradient(113deg,transparent 25%,#ffffff38 25.3%,transparent 43%,#ffffff24 70%,transparent 70.3%);
+ background-size:220% 100%;
+ background-position:calc(50% + sin(var(--reflection-angle)) * 42%) 50%;
+ opacity:calc(.22 + abs(cos(var(--reflection-angle))) * .78);
+}

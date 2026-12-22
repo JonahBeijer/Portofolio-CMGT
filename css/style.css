@@ -222,8 +222,8 @@ body[data-page=resbeijer] .case-cover,body[data-page=animecollection] .case-cove
 #videoModal { position: fixed; inset: 0; z-index: 200; background: #111018f5; padding: 70px 20px 20px; overflow-y: auto; }
 #videoModal.hidden,#videoModal[hidden] { display: none!important; }
 #videoModal:not(.hidden):not([hidden]) { display: flex; align-items: center; justify-content: center; }
-.video-dialog { position: relative; width: 100%; max-width: 1000px; }
-#videoModal video { display: block; width: 100%; max-height: calc(100dvh - 110px); background: #000; }
+.video-dialog { position: relative; width: 100%; max-width:min(1000px,calc((100dvh - 110px) * var(--video-ratio,16/9))); }
+#videoModal video { display: block; width: 100%; height:auto; aspect-ratio:var(--video-ratio,16/9); max-height: calc(100dvh - 110px); object-fit:contain; background: #000; }
 #videoModal .video-close { position: absolute; right: 0; top: -55px; width: 44px; height: 44px; background: var(--paper); color: var(--ink); font-size: 32px; line-height: 1; z-index: 201; }
 .project-video-link { display: inline-flex; align-items: center; gap: 8px; }
 .site-footer { background: var(--ink); color: var(--paper); padding: 60px 5vw 0; overflow: hidden; }

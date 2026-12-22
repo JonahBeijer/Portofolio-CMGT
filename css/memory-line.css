@@ -1,4 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;1,500&display=swap');
 .memory-page { --paper:#f1efe8; --ink:#272b25; --accent:#a34f35; background:var(--paper); }
 .memory-page .site-header { background:#f1efe8ef; }
 .memory-main { padding-top:80px; }

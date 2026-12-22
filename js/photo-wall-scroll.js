@@ -24,14 +24,36 @@ const gridSlots=[...openingSlots,...Array.from({length:columns*rows},(_,i)=>i).f
 const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v)),lerp=(a,b,t)=>a+(b-a)*t,smooth=t=>t*t*(3-2*t);
 const language=()=>document.documentElement.lang==='en'?'en':'nl';
 const copy={nl:{about:'Over mij ↓',guide:'Scroll ↓ · kijk eens wat dichterbij',museumGuide:'Beweeg je muis over de foto’s',touchGuide:'Tik op een foto om dichterbij te kijken',mixed:'Mijn herinneringen',profileTitle:'Dit ben ik.',concerts:'Concerten bezoeken',profileNote:'Even voorstellen.',hobbyNote:'Als mijn laptop dicht is.',workNote:'Ook een deel van mij.',studyNote:'Nog lang niet uitgeleerd.',projectNote:'Van kijken naar maken.',pan:'Verschuif de fototafel',wall:'Mijn foto’s, gegroepeerd als een fototafel. Gebruik de pijltjestoetsen voor het vergrootglas.',categories:'Verzamelingen'},en:{about:'About me ↓',guide:'Scroll ↓ · take a closer look',museumGuide:'Move your mouse over the photographs',touchGuide:'Tap a photograph to take a closer look',mixed:'My memories',profileTitle:'This is me.',concerts:'Going to concerts',profileNote:'Nice to meet you.',hobbyNote:'When my laptop is closed.',workNote:'Part of me, too.',studyNote:'Still learning.',projectNote:'From looking to making.',pan:'Pan the photo table',wall:'My photographs, grouped as a photo table. Use the arrow keys to move the magnifying glass.',categories:'Collections'}};
-const cards=photos.map((photo,i)=>{const card=document.createElement('figure');card.className='photo-wall-card';card.dataset.slot=i+1;card.dataset.category=photo.group;const print=document.createElement('div');print.className='photo-wall-print';const img=document.createElement('img');const picture=document.createElement('picture'),source=document.createElement('source');source.media='(max-width:767px), (prefers-reduced-motion:reduce)';source.srcset=photo.image.replace('wall-photos/','wall-photos/mobile/');picture.append(source,img);img.src=mobileRenderer?photo.image.replace('wall-photos/','wall-photos/mobile/'):photo.image;img.width=640;img.height=Math.round(640/photo.ratio);img.draggable=false;img.decoding='async';print.append(picture);card.append(print);if(!mobileRenderer)wall.append(card);return{card,img};});
+// Four opening images get priority; small table prints load without competing with the hero.
+const deferredPhotos=[];
+const cards=photos.map((photo,i)=>{
+ const card=document.createElement('figure');card.className='photo-wall-card';card.dataset.slot=i+1;card.dataset.category=photo.group;
+ const print=document.createElement('div');print.className='photo-wall-print';
+ const img=document.createElement('img'),picture=document.createElement('picture'),source=document.createElement('source');
+ source.media='(max-width:767px), (prefers-reduced-motion:reduce)';picture.append(source,img);
+ img.dataset.fullSrc=photo.image;img.width=640;img.height=Math.round(640/photo.ratio);img.draggable=false;img.decoding='async';img.fetchPriority=i<4?'high':'low';
+ const thumbnail=photo.image.replace('wall-photos/','wall-photos/mobile/');
+ const load=()=>{if(signal.aborted)return;source.srcset=thumbnail;img.src=!mobileRenderer&&i<4?photo.image:thumbnail;};
+ if(i<4)load();else deferredPhotos.push(load);
+ print.append(picture);card.append(print);if(!mobileRenderer)wall.append(card);return{card,img};
+});
+let remainingLoaded=false;
+function loadRemaining(){if(remainingLoaded||signal.aborted)return;remainingLoaded=true;deferredPhotos.forEach(load=>load());}
+const idlePhotos='requestIdleCallback'in window?requestIdleCallback(loadRemaining,{timeout:1000}):setTimeout(loadRemaining,100);
+signal.addEventListener('abort',()=>{if('cancelIdleCallback'in window)cancelIdleCallback(idlePhotos);else clearTimeout(idlePhotos);},{once:true});
+const lensSources=new Map();
+function magnifiedImage(image){
+ let full=lensSources.get(image);
+ if(!full){full=new Image();full.decoding='async';on(full,'load',request,{once:true});full.src=image.dataset.fullSrc;lensSources.set(image,full);}
+ return full.complete&&full.naturalWidth?full:image;
+}
 const labels=photoCategories.map(group=>{const h=document.createElement('h2');h.className='photo-table-label';h.dataset.category=group.id;stage.append(h);return h;});
 const nav=document.createElement('nav');nav.className='photo-table-nav';nav.setAttribute('aria-label','Verzamelingen');
 const buttons=photoCategories.map((group,i)=>{const b=document.createElement('button');b.type='button';b.dataset.photoCategory=group.id;on(b,'click',()=>focusGroup(i));nav.append(b);return b;});stage.append(nav);
 const glass=document.createElement('div');glass.className='photo-table-lens';glass.setAttribute('aria-hidden','true');
 const canvas=document.createElement('canvas');glass.append(canvas);stage.append(glass);const ctx=canvas.getContext('2d',{alpha:false});
 // A stationary print keeps the photograph clear of the user's finger on mobile.
-const detail=document.createElement('section');detail.className='photo-print-detail';detail.hidden=true;
+const detail=document.createElement('dialog');detail.className='photo-print-detail';detail.hidden=true;
 detail.setAttribute('aria-label','Foto bekijken');
 detail.innerHTML=`<button class="photo-print-close" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><figure><img alt=""><figcaption aria-live="polite"></figcaption></figure><div class="photo-print-controls"><button type="button" data-step="-1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14 5-7 7 7 7M7 12h14"/></svg></button><span class="photo-print-count"></span><button type="button" data-step="1"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m10 5 7 7-7 7M3 12h14"/></svg></button></div>`;
 const inspect=document.createElement('button');inspect.type='button';inspect.className='photo-print-open';inspect.hidden=true;
@@ -39,7 +61,7 @@ if(mobileRenderer)stage.append(detail,inspect);
 const detailImage=detail.querySelector('img'),detailCaption=detail.querySelector('figcaption'),detailCount=detail.querySelector('.photo-print-count'),detailClose=detail.querySelector('.photo-print-close');
 const detailFigure=detail.querySelector('figure');
 const themeHint=document.createElement('p');themeHint.className='photo-theme-hint';themeHint.hidden=true;if(mobileRenderer)stage.append(themeHint);
-let detailIndex=-1,requestedIndex=-1,printRevision=0,closingPrint=false;
+let detailIndex=-1,requestedIndex=-1,printRevision=0,closingPrint=false,printOpener=null,previousOverflow='';
 const printAnimations=new Set();
 function cancelPrintMotion(){printRevision++;for(const animation of printAnimations)animation.cancel();printAnimations.clear();return printRevision;}
 async function animatePrint(element,keyframes,duration){
@@ -59,13 +81,14 @@ const groupMembers=()=>photos.map((photo,i)=>photo.group===photos[detailIndex]?.
 function openPrint(i,focus=false){
  i=photos.findIndex(photo=>photo.image===photos[i].image);
  const revision=cancelPrintMotion();closingPrint=false;requestedIndex=i;renderPrint(i);
- detail.hidden=false;stage.classList.add('is-print-open');positionPrint();
+ if(!detail.open){printOpener=document.activeElement;previousOverflow=document.body.style.overflow;detail.hidden=false;detail.showModal();document.body.style.overflow='hidden';}
+ stage.classList.add('is-print-open');positionPrint();
  if(focus)detailClose.focus({preventScroll:true});
  animatePrint(detail,[{opacity:0},{opacity:1}],180).then(animation=>{if(revision===printRevision)releaseAnimation(animation);});
  animatePrint(detailFigure,[{opacity:0,transform:'translateY(24px) scale(.88) rotate(-5deg)'},{opacity:1,transform:'translateY(0) scale(1) rotate(0deg)'}],320).then(animation=>{if(revision===printRevision)releaseAnimation(animation);});
 }
-function positionPrint(){const headerBottom=document.querySelector('.site-header')?.getBoundingClientRect().bottom||0;detail.style.top=Math.max(0,headerBottom-stage.getBoundingClientRect().top)+'px';}
-function finishClose(restore){detail.hidden=true;detailIndex=requestedIndex=-1;closingPrint=false;stage.classList.remove('is-print-open');if(restore&&!inspect.hidden)inspect.focus({preventScroll:true});}
+function positionPrint(){detail.style.top='0px';}
+function finishClose(restore){const wasOpen=detail.open;if(wasOpen)detail.close();detail.hidden=true;detailIndex=requestedIndex=-1;closingPrint=false;stage.classList.remove('is-print-open');if(wasOpen)document.body.style.overflow=previousOverflow;if(restore){const opener=printOpener?.isConnected?printOpener:inspect;opener.focus({preventScroll:true});}}
 async function closePrint(restore=false){
  if(detail.hidden||closingPrint)return;
  const revision=cancelPrintMotion();closingPrint=true;
@@ -77,6 +100,7 @@ async function closePrint(restore=false){
  finishClose(restore);cancelPrintMotion();
 }
 on(detailClose,'click',()=>closePrint(true));
+on(detail,'cancel',event=>{event.preventDefault();closePrint(true);});
 on(window,'wheel',()=>{if(detailIndex>=0)closePrint();},{passive:true});
 on(detail,'touchmove',()=>closePrint(),{passive:true});
 on(inspect,'click',()=>openPrint(photos.findIndex(photo=>photo.group===photoCategories[selectedGroup].id),true));
@@ -95,7 +119,15 @@ async function stepPrint(step){
  if(revision===printRevision)releaseAnimation(entering);
 }
 detail.querySelectorAll('[data-step]').forEach(button=>on(button,'click',()=>stepPrint(Number(button.dataset.step))));
-on(detail,'keydown',event=>{if(event.key==='Escape'){event.preventDefault();closePrint(true);}if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();stepPrint(event.key==='ArrowLeft'?-1:1);}});
+on(detail,'keydown',event=>{
+ if(event.key==='Tab'){
+  const controls=[detailClose,...detail.querySelectorAll('[data-step]')],first=controls[0],last=controls.at(-1);
+  if(event.shiftKey&&document.activeElement===first){event.preventDefault();last.focus();}
+  else if(!event.shiftKey&&document.activeElement===last){event.preventDefault();first.focus();}
+ }
+ if(event.key==='Escape'){event.preventDefault();closePrint(true);}
+ if(event.key==='ArrowLeft'||event.key==='ArrowRight'){event.preventDefault();stepPrint(event.key==='ArrowLeft'?-1:1);}
+});
 let origin=0,distance=innerHeight*2.6,endHold=innerHeight*.7,target=0,progress=0,raf=0,lastFrame=0,visible=true,pan=0,panTarget=0,selectedGroup=0;
 let layoutData=null,screenPhotos=[],screenLabels=[],baseWidth=0,lensSize=0,dpr=1,drag=null;
 let stageWidth=0,stageHeight=0,paintedProgress=-1,paintedPan=-1,layoutFrame=0;
@@ -104,7 +136,7 @@ if(!mobileRenderer)cards.forEach(({card},i)=>{card.style.opacity='1';card.style.
 const lens={x:0,y:0,targetX:0,targetY:0,active:false,touch:false};
 wall.tabIndex=0;wall.setAttribute('role','group');
 function request(){if(visible&&!document.hidden&&!raf)raf=requestAnimationFrame(draw);}
-function measure(){const next=clamp((scrollY-origin)/distance);const changed=next!==target;target=next;if(visible)bar.style.transform=`scaleX(${clamp((scrollY-origin)/(distance+endHold))})`;if(target<.72)lens.active=false;if(detailIndex>=0){if(target<.9||stage.getBoundingClientRect().bottom<180)closePrint();else positionPrint();}if(changed||progress!==target)request();}
+function measure(){const next=clamp((scrollY-origin)/distance);if(next>0)loadRemaining();const changed=next!==target;target=next;if(visible)bar.style.transform=`scaleX(${clamp((scrollY-origin)/(distance+endHold))})`;if(target<.72)lens.active=false;if(detailIndex>=0){if(target<.9||stage.getBoundingClientRect().bottom<180)closePrint();else positionPrint();}if(changed||progress!==target)request();}
 function makeLayout(w,h){
  if(w>=768)return makeDesktopLayout(w,h);
  const mobile=w<768,groupW=mobile?255:340,cols=4,tileGap=mobile?14:18,tileW=(groupW-(cols-1)*tileGap)/cols;
@@ -222,7 +254,7 @@ function paintBoard(){
 }
 function paintLens(){
  const r=lensSize/2,zoom=2.82;ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle='#112d4e';ctx.fillRect(0,0,lensSize,lensSize);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality=layoutData.mobile?'low':'high';
- for(const photo of screenPhotos){const x=r+(photo.x-lens.x)*zoom,y=r+(photo.y-lens.y)*zoom,w=photo.w*zoom,h=photo.h*zoom,pad=Math.max(w,h)*.16;if(x-pad>lensSize||y-pad>lensSize||x+w+pad<0||y+h+pad<0||!photo.img.complete||!photo.img.naturalWidth)continue;ctx.save();ctx.translate(x,y);ctx.rotate(photo.angle*Math.PI/180);ctx.fillStyle='#f9f7f7';const border=1.5*zoom;ctx.fillRect(-border,-border,w+2*border,h+2*border);const fit=Math.max(w/photo.img.naturalWidth,h/photo.img.naturalHeight),sw=w/fit,sh=h/fit;ctx.drawImage(photo.img,(photo.img.naturalWidth-sw)/2,(photo.img.naturalHeight-sh)/2,sw,sh,0,0,w,h);ctx.restore();}
+ for(const photo of screenPhotos){const x=r+(photo.x-lens.x)*zoom,y=r+(photo.y-lens.y)*zoom,w=photo.w*zoom,h=photo.h*zoom,pad=Math.max(w,h)*.16;if(x-pad>lensSize||y-pad>lensSize||x+w+pad<0||y+h+pad<0||!photo.img.complete||!photo.img.naturalWidth)continue;ctx.save();ctx.translate(x,y);ctx.rotate(photo.angle*Math.PI/180);ctx.fillStyle='#f9f7f7';const border=1.5*zoom;ctx.fillRect(-border,-border,w+2*border,h+2*border);const image=magnifiedImage(photo.img),fit=Math.max(w/image.naturalWidth,h/image.naturalHeight),sw=w/fit,sh=h/fit;ctx.drawImage(image,(image.naturalWidth-sw)/2,(image.naturalHeight-sh)/2,sw,sh,0,0,w,h);ctx.restore();}
  ctx.fillStyle='#f9f7f7';ctx.font='400 '+((layoutData.mobile?18:21)*zoom)+'px "Misto", sans-serif';for(const label of screenLabels){const x=r+(label.x-lens.x)*zoom,y=r+(label.y+18-lens.y)*zoom;if(y>-10&&y<lensSize+30)ctx.fillText(label.text,x,y);}
 }
 function pointerPosition(event){const bounds=stage.getBoundingClientRect();return{x:event.clientX-bounds.left,y:event.clientY-bounds.top};}
@@ -277,5 +309,5 @@ on(window,'scroll',measure,{passive:true});const sizeObserver=new ResizeObserver
 on(document,'visibilitychange',()=>{if(document.hidden){cancelAnimationFrame(raf);raf=0;}else{lastFrame=0;measure();request();}});
 cards.forEach(({img})=>on(img,'load',()=>{if(mobileRenderer){paintedProgress=-1;request();}else if(lens.active)request();}));
 
-signal.addEventListener('abort',()=>{cancelPrintMotion();stage.classList.remove('is-print-open');cancelAnimationFrame(raf);cancelAnimationFrame(layoutFrame);visibilityObserver.disconnect();sizeObserver.disconnect();document.body.classList.remove('is-photo-magnifying');},{once:true});
+signal.addEventListener('abort',()=>{cancelPrintMotion();finishClose(false);stage.classList.remove('is-print-open');cancelAnimationFrame(raf);cancelAnimationFrame(layoutFrame);visibilityObserver.disconnect();sizeObserver.disconnect();document.body.classList.remove('is-photo-magnifying');},{once:true});
 }

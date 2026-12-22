@@ -86,13 +86,18 @@ function measureGallery() {
     galleryTravel = Math.max(0, projectTrack.scrollWidth - innerWidth);
     gallery.style.height = `${galleryTravel + galleryStage.offsetHeight}px`;
 }
+const progressHeader=document.querySelector('.site-header'),progressMain=document.querySelector('main');
+let scrollRange=0;
+function measureScrollRange(){scrollRange=Math.max(0,document.documentElement.scrollHeight-innerHeight);}
+measureScrollRange();
+new ResizeObserver(()=>{measureScrollRange();if(!scrollPending){scrollPending=true;requestAnimationFrame(updateScroll);}}).observe(document.body);
 function updateScroll() {
     scrollPending = false;
-    const range = document.documentElement.scrollHeight - innerHeight;
-    document.querySelector('.site-header')?.style.setProperty('--header-progress', range > 0 ? clamp(scrollY / range) : 0);
+    const range = scrollRange;
+    progressHeader?.style.setProperty('--header-progress', range > 0 ? clamp(scrollY / range) : 0);
     // These legacy decorative scenes are desktop-only; mobile uses native scrolling.
     if (innerWidth < 768) return;
-    document.querySelector('main')?.style.setProperty('--scroll-progress', range > 0 ? clamp(scrollY / range) : 0);
+    progressMain?.style.setProperty('--scroll-progress', range > 0 ? clamp(scrollY / range) : 0);
     if (opening && !reducedMotion.matches) {
         const rect = opening.getBoundingClientRect();
         const progress = clamp((80 - rect.top) / Math.max(1, opening.offsetHeight - (innerHeight - 80)));
@@ -136,8 +141,8 @@ function updateScroll() {
 window.addEventListener('scroll', () => {
     if (!scrollPending) { scrollPending = true; requestAnimationFrame(updateScroll); }
 }, { passive: true });
-window.addEventListener('resize', () => { measureGallery(); updateScroll(); });
-window.addEventListener('load', () => { measureGallery(); updateScroll(); });
+window.addEventListener('resize', () => { measureGallery(); measureScrollRange(); updateScroll(); });
+window.addEventListener('load', () => { measureGallery(); measureScrollRange(); updateScroll(); });
 reducedMotion.addEventListener('change', () => { prepareBio(); measureGallery(); updateScroll(); });
 document.addEventListener('languageChanged', () => { prepareBio(); updateScroll(); });
 prepareBio();

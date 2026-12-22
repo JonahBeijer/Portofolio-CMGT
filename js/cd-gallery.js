@@ -1,4 +1,4 @@
-import { playCDTransition } from './cd-transition.js?v=20261104-routes1';
+import { playCDTransition } from './cd-transition.js?v=20261222-animation1';
 import { projectsData } from './projects-data.js';
 import { translations } from '../language.js?v=20261105-teamwork1';
 
@@ -20,8 +20,8 @@ function retractDiscs(){clearTimeout(peekTimer);albums.forEach(album=>album.clas
 function queuePeek(){clearTimeout(peekTimer);if(reduced.matches)return;peekTimer=setTimeout(()=>{if(!opening&&!gesture&&rotation%360===0)albums[selected].classList.add('is-disc-peeking');},560); }
 reduced.addEventListener('change',()=>reduced.matches?retractDiscs():queuePeek());
 const labels = {
-    nl: { collection: 'De projectcollectie', instruction: 'Klik om te kiezen. Open het middelste hoesje om het project te bekijken.', gesture: 'Sleep een hoesje om het te draaien', open: 'Bekijk project', prev: 'Vorig project', next: 'Volgend project', flip: 'Draai hoesje', catalogue: 'ALLE PROJECTEN', edition: 'DIGITALE COLLECTIE', projects: 'projecten' },
-    en: { collection: 'The project collection', instruction: 'Click to select. Open the centre case to explore the project.', gesture: 'Drag a case to turn it around', open: 'View project', prev: 'Previous project', next: 'Next project', flip: 'Turn case', catalogue: 'ALL PROJECTS', edition: 'DIGITAL COLLECTION', projects: 'projects' }
+    nl: { collection: 'De projectcollectie', instruction: 'Klik om te kiezen. Open het middelste hoesje om het project te bekijken.', gesture: 'Sleep om te draaien, of gebruik Spatie op het geselecteerde hoesje', open: 'Bekijk project', prev: 'Vorig project', next: 'Volgend project', flip: 'Draai hoesje', catalogue: 'ALLE PROJECTEN', edition: 'DIGITALE COLLECTIE', projects: 'projecten' },
+    en: { collection: 'The project collection', instruction: 'Click to select. Open the centre case to explore the project.', gesture: 'Drag to turn, or press Space on the selected case', open: 'View project', prev: 'Previous project', next: 'Next project', flip: 'Turn case', catalogue: 'ALL PROJECTS', edition: 'DIGITAL COLLECTION', projects: 'projects' }
 };
 function translate() {
     const lang = document.documentElement.lang === 'en' ? 'en' : 'nl';
@@ -33,18 +33,19 @@ function translate() {
         album.setAttribute('aria-label', `${projects[i].title} — ${t.open}`);
     });
 }
-function select(index,{immediate=false,peek=true}={}) {
+function select(index,{immediate=false,peek=true,focus=false}={}) {
     if(opening)return;
     selectionTarget=Math.max(0,Math.min(albums.length-1,index));
     clearTimeout(selectionTimer);selectionTimer=0;
     const wasPeeking=albums.some(album=>album.classList.contains('is-disc-peeking'));
     retractDiscs();
-    if(wasPeeking&&!immediate&&!reduced.matches){selectionTimer=setTimeout(()=>{selectionTimer=0;commitSelection(selectionTarget);if(peek)queuePeek();},200);}
-    else {commitSelection(selectionTarget);if(peek)queuePeek();}
+    // Keyboard selection must be committed before the next Enter/arrow event.
+    if(wasPeeking&&!immediate&&!focus&&!reduced.matches){selectionTimer=setTimeout(()=>{selectionTimer=0;commitSelection(selectionTarget);if(peek)queuePeek();},200);}
+    else {commitSelection(selectionTarget);if(focus)albums[selected].focus({preventScroll:true});if(peek)queuePeek();}
 }
 function commitSelection(index) {
     if (opening) return;
-    selected = Math.max(0, Math.min(albums.length - 1, index)); rotation = 0;
+    selected = Math.max(0, Math.min(albums.length - 1, index)); rotation = 0; gesture = null;
     const step = Math.min(innerWidth * .72, albums[0].offsetWidth * .98, 350);
     albums.forEach((album, i) => {
         const distance = i - selected;
@@ -52,11 +53,12 @@ function commitSelection(index) {
         album.style.setProperty('--cd-angle', `${distance === 0 ? 0 : distance < 0 ? 42 : -42}deg`);
         album.style.setProperty('--cd-depth', `${distance === 0 ? 45 : -Math.min(Math.abs(distance), 4) * 65}px`);
         album.style.setProperty('--cd-turn', '0deg');
+        album.classList.remove('is-turning');
         album.style.zIndex = String(20 - Math.abs(distance));
         album.classList.toggle('is-selected', i === selected);
         album.tabIndex = i === selected ? 0 : -1;
         album.inert = Math.abs(distance) > 2;
-        album.toggleAttribute('aria-current', i === selected);
+        if(i===selected)album.setAttribute('aria-current','true');else album.removeAttribute('aria-current');
     });
     indexes.forEach((button, i) => button.setAttribute('aria-pressed', String(i === selected)));
     previous.disabled = selected === 0; next.disabled = selected === albums.length - 1;
@@ -71,10 +73,14 @@ next.addEventListener('click', () => select(selectionTarget + 1));
 indexes.forEach((button, i) => button.addEventListener('click', () => select(i)));
 collection.addEventListener('keydown', event => {
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
-        event.preventDefault(); select(selectionTarget + (event.key === 'ArrowLeft' ? -1 : 1));
+        event.preventDefault(); select(selectionTarget + (event.key === 'ArrowLeft' ? -1 : 1),{focus:true});
     }
     if (event.key === 'Home' || event.key === 'End') {
-        event.preventDefault(); select(event.key === 'Home' ? 0 : albums.length - 1);
+        event.preventDefault(); select(event.key === 'Home' ? 0 : albums.length - 1,{focus:true});
+    }
+    if(event.key===' '&&!opening&&event.target===albums[selected]){
+        event.preventDefault();retractDiscs();rotation=Math.round(rotation/180)*180+(event.shiftKey?-180:180);
+        albums[selected].style.setProperty('--cd-turn',`${rotation}deg`);queuePeek();
     }
 });
 albums.forEach((album, i) => {
@@ -152,11 +158,10 @@ async function openProject(event,returning=false,transitionState=null){
             await Promise.all(disc.getAnimations().map(animation=>animation.finished.catch(()=>{})));
             const prefetch=document.createElement('link');prefetch.rel='prefetch';prefetch.href=project.page;document.head.append(prefetch);
             if(rotation%360!==0){
-                const object=album.querySelector('.cd-object'),from=getComputedStyle(object).transform;
-                rotation=0;object.style.transition='none';album.style.setProperty('--cd-turn','0deg');
-                getComputedStyle(object).transform;
-                await object.animate([{transform:from},{transform:'rotateY(0deg)'}],{duration:400,easing:'cubic-bezier(.333333,0,.666667,1)'}).finished;
-                object.style.removeProperty('transition');
+                rotation=0;album.style.setProperty('--cd-turn','0deg');
+                // The registered angle drives the object, floor shadow and reflections together.
+                getComputedStyle(album).getPropertyValue('--cd-turn');
+                await Promise.all(album.getAnimations().map(animation=>animation.finished.catch(()=>{})));
             }
         }
         const result=await playCDTransition({album,stage,project,index:selected,returning,entryAngle:transitionState?.spinAngle,readerScroll:transitionState?.readerScroll||0,onReady:()=>document.documentElement.classList.remove('cd-arriving')});transitionCleanup=result.cleanup;
